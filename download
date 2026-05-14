@@ -1,3 +1,550 @@
-node_modules/
-build/
-.env
+import { useState, useEffect, useRef } from "react";
+
+const ADMIN_PASSWORD = "novel2026";
+
+const INITIAL_NOVELS = [
+  {
+    id: 1,
+    title: "夜の果ての詩",
+    genre: "ダークファンタジー",
+    description: "滅びゆく神々の世界で、最後の預言者が歩む孤独な旅。光も希望も届かぬ深淵の底で、彼女だけが真実を知っていた。",
+    cover: "🌑",
+    status: "連載中",
+    updatedAt: "2026-05-14",
+    chapters: [
+      { id: 1, title: "序章　闇の胎動", content: "世界が終わる夜、彼女は目を覚ました。\n\n天井の染みが、見慣れない形に見える。夢か現か、境界が溶けるような感覚。窓の外では、月が血のように赤く染まっていた。\n\n名前を持たない少女は——いや、かつては名前があったはずだ——震える手で胸元のペンダントを握る。冷たい金属の感触だけが、今の彼女を現実に繋ぎ止めていた。\n\n「また始まる」\n\n囁くような声が、誰もいない部屋に溶けた。", comments: [{ id: 1, author: "読者", text: "冒頭から世界に引き込まれます。続きが待ちきれない。", date: "2026-05-10" }] },
+      { id: 2, title: "第一章　預言の子", content: "神殿の奥深く、石の祭壇に刻まれた文字を、彼女は何度も読み返した。\n\n古い言語で書かれたその文章は、三百年前の預言者が残したものだという。誰も解読できなかった——彼女が現れるまでは。\n\n「おまえが読めるということは」と、老いた神官が震える声で言った。「つまり、そういうことなのだ」\n\n外で嵐が始まろうとしていた。", comments: [] }
+    ]
+  },
+  {
+    id: 2,
+    title: "硝子の迷宮",
+    genre: "ミステリー",
+    description: "鏡の中にだけ存在する都市。そこで起きる連続失踪事件の謎を追う、孤独な探偵の物語。",
+    cover: "🔮",
+    status: "完結",
+    updatedAt: "2026-04-30",
+    chapters: [
+      { id: 1, title: "第一話　鏡の向こう側", content: "依頼人が消えたのは、調査を始めた翌朝のことだった。\n\nホテルの部屋に残されていたのは、割れた鏡の破片と、濡れた足跡。足跡は鏡の前で消えていた。\n\n探偵の音無 零は、煙草に火をつけながら部屋を見渡した。非合理的な答えほど、真実に近いことがある。長年の経験が、そう告げていた。", comments: [{ id: 1, author: "通りすがり", text: "雰囲気が最高です。文体に独特のリズムがある。", date: "2026-04-28" }] }
+    ]
+  }
+];
+
+const PROFILE = {
+  penName: "アイテム",
+  bio: "AIとのタッグで生まれた作品をお届けしています。",
+  since: "2023",
+  totalWorks: 2
+};
+
+// Particle background component
+function Particles() {
+  const canvasRef = useRef(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const particles = Array.from({ length: 60 }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      r: Math.random() * 1.5 + 0.3,
+      dx: (Math.random() - 0.5) * 0.3,
+      dy: (Math.random() - 0.5) * 0.3,
+      opacity: Math.random() * 0.5 + 0.1
+    }));
+    let animId;
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(180,150,255,${p.opacity})`;
+        ctx.fill();
+        p.x += p.dx;
+        p.y += p.dy;
+        if (p.x < 0 || p.x > canvas.width) p.dx *= -1;
+        if (p.y < 0 || p.y > canvas.height) p.dy *= -1;
+      });
+      animId = requestAnimationFrame(draw);
+    }
+    draw();
+    return () => cancelAnimationFrame(animId);
+  }, []);
+  return <canvas ref={canvasRef} style={{ position: "fixed", top: 0, left: 0, pointerEvents: "none", zIndex: 0 }} />;
+}
+
+export default function App() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [view, setView] = useState("home"); // home | works | novel | chapter | profile | admin | login
+  const [novels, setNovels] = useState(INITIAL_NOVELS);
+  const [selected, setSelected] = useState(null);
+  const [selectedChapter, setSelectedChapter] = useState(null);
+  const [pwInput, setPwInput] = useState("");
+  const [pwError, setPwError] = useState(false);
+  const [newComment, setNewComment] = useState("");
+  const [commentAuthor, setCommentAuthor] = useState("");
+  const [fontSize, setFontSize] = useState(17);
+  const [editForm, setEditForm] = useState(null);
+  const [newChapterForm, setNewChapterForm] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [fadeIn, setFadeIn] = useState(true);
+
+  function navigate(v) {
+    setFadeIn(false);
+    setTimeout(() => { setView(v); setFadeIn(true); }, 180);
+    setMenuOpen(false);
+  }
+
+  function login() {
+    if (pwInput === ADMIN_PASSWORD) { setIsAdmin(true); setPwError(false); setPwInput(""); navigate("admin"); }
+    else { setPwError(true); }
+  }
+
+  function openNovel(novel) { setSelected(novel); setSelectedChapter(null); navigate("novel"); }
+  function openChapter(ch) { setSelectedChapter(ch); navigate("chapter"); }
+
+  function addComment() {
+    if (!newComment.trim() || !commentAuthor.trim()) return;
+    const updated = novels.map(n => n.id !== selected.id ? n : {
+      ...n, chapters: n.chapters.map(c => c.id !== selectedChapter.id ? c : {
+        ...c, comments: [...c.comments, { id: Date.now(), author: commentAuthor, text: newComment, date: new Date().toISOString().slice(0, 10) }]
+      })
+    });
+    setNovels(updated);
+    const nv = updated.find(n => n.id === selected.id);
+    setSelected(nv);
+    setSelectedChapter(nv.chapters.find(c => c.id === selectedChapter.id));
+    setNewComment(""); setCommentAuthor("");
+  }
+
+  function saveEdit() {
+    if (!editForm) return;
+    const updated = novels.map(n => n.id !== editForm.id ? n : { ...n, ...editForm, updatedAt: new Date().toISOString().slice(0, 10) });
+    setNovels(updated);
+    setSelected(updated.find(n => n.id === editForm.id));
+    setEditForm(null);
+  }
+
+  function addChapter() {
+    if (!newChapterForm?.title || !newChapterForm?.content) return;
+    const ch = { id: Date.now(), title: newChapterForm.title, content: newChapterForm.content, comments: [] };
+    const updated = novels.map(n => n.id !== selected.id ? n : { ...n, chapters: [...n.chapters, ch], updatedAt: new Date().toISOString().slice(0, 10) });
+    setNovels(updated);
+    setSelected(updated.find(n => n.id === selected.id));
+    setNewChapterForm(null);
+  }
+
+  function addNovel() {
+    const n = { id: Date.now(), title: "新しい作品", genre: "ファンタジー", description: "あらすじを入力してください。", cover: "📖", status: "連載中", updatedAt: new Date().toISOString().slice(0, 10), chapters: [] };
+    setNovels([n, ...novels]);
+  }
+
+  function deleteChapter(chId) {
+    const updated = novels.map(n => n.id !== selected.id ? n : { ...n, chapters: n.chapters.filter(c => c.id !== chId) });
+    setNovels(updated);
+    setSelected(updated.find(n => n.id === selected.id));
+  }
+
+  const S = {
+    root: { fontFamily: "'Georgia', 'Hiragino Mincho ProN', serif", background: "#0a0a0f", minHeight: "100vh", color: "#d4c8e8", position: "relative" },
+    overlay: { position: "relative", zIndex: 1 },
+    fade: { transition: "opacity .18s", opacity: fadeIn ? 1 : 0 },
+    header: { position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, background: "rgba(10,10,15,.92)", backdropFilter: "blur(12px)", borderBottom: "1px solid rgba(140,100,220,.18)", padding: "0 32px", height: 56, display: "flex", alignItems: "center", justifyContent: "space-between" },
+    logo: { fontSize: 18, letterSpacing: 4, color: "#c8a8f0", cursor: "pointer", fontStyle: "italic" },
+    navLinks: { display: "flex", gap: 24, alignItems: "center" },
+    navLink: (active) => ({ color: active ? "#c8a8f0" : "rgba(212,200,232,.5)", fontSize: 13, letterSpacing: 2, cursor: "pointer", textDecoration: "none", transition: "color .2s", borderBottom: active ? "1px solid #c8a8f0" : "none", paddingBottom: 1 }),
+    adminBadge: { fontSize: 11, letterSpacing: 2, background: "rgba(140,100,220,.25)", border: "1px solid rgba(140,100,220,.4)", borderRadius: 12, padding: "3px 10px", color: "#c8a8f0" },
+    page: { paddingTop: 80, paddingBottom: 80, maxWidth: 900, margin: "0 auto", padding: "96px 24px 80px" },
+    // Home
+    hero: { textAlign: "center", padding: "80px 0 60px" },
+    heroEn: { fontSize: 11, letterSpacing: 6, color: "rgba(200,168,240,.4)", marginBottom: 16, textTransform: "uppercase" },
+    heroTitle: { fontSize: 48, letterSpacing: 6, color: "#e8d8ff", marginBottom: 16, fontStyle: "italic", lineHeight: 1.2 },
+    heroDivider: { width: 60, height: 1, background: "linear-gradient(90deg,transparent,#9060e0,transparent)", margin: "24px auto" },
+    heroBio: { fontSize: 15, color: "rgba(212,200,232,.65)", lineHeight: 2, maxWidth: 480, margin: "0 auto 40px" },
+    heroBtn: { display: "inline-block", border: "1px solid rgba(140,100,220,.5)", color: "#c8a8f0", padding: "10px 32px", letterSpacing: 3, fontSize: 13, cursor: "pointer", background: "transparent", fontFamily: "inherit", transition: "all .2s" },
+    // Section
+    sectionLabel: { fontSize: 10, letterSpacing: 5, color: "rgba(200,168,240,.35)", textTransform: "uppercase", marginBottom: 8 },
+    sectionTitle: { fontSize: 26, color: "#e8d8ff", marginBottom: 32, letterSpacing: 2 },
+    // Novel card
+    grid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 20 },
+    card: { background: "rgba(255,255,255,.03)", border: "1px solid rgba(140,100,220,.15)", borderRadius: 8, padding: 28, cursor: "pointer", transition: "all .25s", position: "relative", overflow: "hidden" },
+    cardEmoji: { fontSize: 36, marginBottom: 16 },
+    cardGenre: { fontSize: 10, letterSpacing: 4, color: "rgba(200,168,240,.4)", textTransform: "uppercase", marginBottom: 8 },
+    cardTitle: { fontSize: 20, color: "#e8d8ff", marginBottom: 10, letterSpacing: 1 },
+    cardDesc: { fontSize: 13, color: "rgba(212,200,232,.55)", lineHeight: 1.8, marginBottom: 14 },
+    cardStatus: (s) => ({ fontSize: 10, letterSpacing: 2, color: s === "完結" ? "#80d8a0" : "#c8a8f0", border: `1px solid ${s === "完結" ? "rgba(128,216,160,.3)" : "rgba(200,168,240,.3)"}`, borderRadius: 10, padding: "2px 10px", display: "inline-block" }),
+    // Chapter list
+    chItem: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 0", borderBottom: "1px solid rgba(140,100,220,.1)", cursor: "pointer", transition: "color .15s" },
+    chTitle: { fontSize: 15, color: "rgba(212,200,232,.8)", letterSpacing: 1 },
+    // Reading
+    readBody: { lineHeight: 2.4, letterSpacing: "0.06em", whiteSpace: "pre-wrap", wordBreak: "break-all", color: "rgba(212,200,232,.85)" },
+    // Comment
+    commentBox: { background: "rgba(255,255,255,.025)", border: "1px solid rgba(140,100,220,.12)", borderRadius: 6, padding: 16, marginBottom: 12 },
+    commentAuthor: { fontSize: 12, color: "#c8a8f0", marginBottom: 4, letterSpacing: 1 },
+    commentText: { fontSize: 14, color: "rgba(212,200,232,.7)", lineHeight: 1.8 },
+    commentDate: { fontSize: 10, color: "rgba(200,168,240,.3)", marginTop: 6 },
+    // Form
+    input: { width: "100%", background: "rgba(255,255,255,.05)", border: "1px solid rgba(140,100,220,.2)", borderRadius: 4, padding: "8px 12px", fontSize: 14, color: "#d4c8e8", fontFamily: "inherit", boxSizing: "border-box", outline: "none" },
+    textarea: { width: "100%", background: "rgba(255,255,255,.05)", border: "1px solid rgba(140,100,220,.2)", borderRadius: 4, padding: "10px 12px", fontSize: 14, color: "#d4c8e8", fontFamily: "inherit", resize: "vertical", boxSizing: "border-box", outline: "none" },
+    select: { background: "rgba(255,255,255,.05)", border: "1px solid rgba(140,100,220,.2)", borderRadius: 4, padding: "7px 12px", fontSize: 14, color: "#d4c8e8", fontFamily: "inherit" },
+    btn: { background: "rgba(140,100,220,.2)", border: "1px solid rgba(140,100,220,.4)", color: "#c8a8f0", padding: "8px 22px", fontSize: 13, cursor: "pointer", letterSpacing: 2, fontFamily: "inherit", borderRadius: 3, transition: "all .2s" },
+    btnDanger: { background: "rgba(220,80,80,.15)", border: "1px solid rgba(220,80,80,.3)", color: "#f09090", padding: "5px 14px", fontSize: 12, cursor: "pointer", fontFamily: "inherit", borderRadius: 3 },
+    backBtn: { background: "transparent", border: "none", color: "rgba(200,168,240,.45)", cursor: "pointer", fontSize: 13, padding: "0 0 28px", fontFamily: "inherit", letterSpacing: 2 },
+    divider: { height: 1, background: "linear-gradient(90deg,transparent,rgba(140,100,220,.25),transparent)", margin: "32px 0" },
+    label: { display: "block", fontSize: 11, letterSpacing: 2, color: "rgba(200,168,240,.45)", textTransform: "uppercase", marginBottom: 6 },
+    adminPanel: { background: "rgba(140,100,220,.06)", border: "1px solid rgba(140,100,220,.2)", borderRadius: 8, padding: 20, marginBottom: 16 },
+    adminPanelTitle: { fontSize: 11, letterSpacing: 3, color: "rgba(200,168,240,.45)", marginBottom: 14, textTransform: "uppercase" },
+  };
+
+  // ── CHAPTER VIEW ──
+  if (view === "chapter" && selectedChapter) {
+    const idx = selected.chapters.findIndex(c => c.id === selectedChapter.id);
+    const prev = idx > 0 ? selected.chapters[idx - 1] : null;
+    const next = idx < selected.chapters.length - 1 ? selected.chapters[idx + 1] : null;
+    return (
+      <div style={S.root}>
+        <Particles />
+        <div style={S.overlay}>
+          <header style={S.header}>
+            <div style={S.logo} onClick={() => navigate("home")}>— アイテム —</div>
+            <div style={S.navLinks}>
+              <span style={S.navLink()} onClick={() => navigate("works")}>作品一覧</span>
+              <span style={S.navLink()} onClick={() => openNovel(selected)}>目次</span>
+              {isAdmin && <span style={S.adminBadge}>管理者</span>}
+            </div>
+          </header>
+          <div style={{ ...S.page, maxWidth: 720 }}>
+            <div style={S.fade}>
+              <button style={S.backBtn} onClick={() => navigate("novel")}>← 目次へ戻る</button>
+              <div style={{ fontSize: 10, letterSpacing: 4, color: "rgba(200,168,240,.35)", marginBottom: 10, textTransform: "uppercase" }}>{selected.title}</div>
+              <h1 style={{ fontSize: 22, color: "#e8d8ff", marginBottom: 28, letterSpacing: 2, fontStyle: "italic" }}>{selectedChapter.title}</h1>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 32 }}>
+                <span style={{ fontSize: 11, color: "rgba(200,168,240,.4)", letterSpacing: 2 }}>文字サイズ</span>
+                <button style={{ ...S.btn, padding: "3px 10px" }} onClick={() => setFontSize(f => Math.max(13, f - 1))}>−</button>
+                <span style={{ fontSize: 13, color: "rgba(200,168,240,.6)", minWidth: 20, textAlign: "center" }}>{fontSize}</span>
+                <button style={{ ...S.btn, padding: "3px 10px" }} onClick={() => setFontSize(f => Math.min(22, f + 1))}>+</button>
+              </div>
+              <div style={{ ...S.readBody, fontSize }}>{selectedChapter.content}</div>
+              <div style={S.divider} />
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 48 }}>
+                <button style={{ ...S.btn, opacity: prev ? 1 : 0.3 }} disabled={!prev} onClick={() => prev && openChapter(prev)}>← 前の章</button>
+                <button style={{ ...S.btn, opacity: next ? 1 : 0.3 }} disabled={!next} onClick={() => next && openChapter(next)}>次の章 →</button>
+              </div>
+              <div style={{ fontSize: 10, letterSpacing: 4, color: "rgba(200,168,240,.35)", marginBottom: 20, textTransform: "uppercase" }}>コメント ({selectedChapter.comments.length})</div>
+              {selectedChapter.comments.length === 0 && <div style={{ fontSize: 13, color: "rgba(200,168,240,.25)", marginBottom: 20 }}>まだコメントはありません。</div>}
+              {selectedChapter.comments.map(c => (
+                <div key={c.id} style={S.commentBox}>
+                  <div style={S.commentAuthor}>{c.author}</div>
+                  <div style={S.commentText}>{c.text}</div>
+                  <div style={S.commentDate}>{c.date}</div>
+                </div>
+              ))}
+              <div style={{ ...S.adminPanel, marginTop: 24 }}>
+                <div style={S.adminPanelTitle}>コメントを残す</div>
+                <div style={{ marginBottom: 10 }}><input style={S.input} placeholder="お名前" value={commentAuthor} onChange={e => setCommentAuthor(e.target.value)} /></div>
+                <div style={{ marginBottom: 12 }}><textarea style={{ ...S.textarea, minHeight: 80 }} placeholder="感想・コメント..." value={newComment} onChange={e => setNewComment(e.target.value)} /></div>
+                <button style={S.btn} onClick={addComment}>送信</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── NOVEL (TOC) VIEW ──
+  if (view === "novel" && selected) {
+    return (
+      <div style={S.root}>
+        <Particles />
+        <div style={S.overlay}>
+          <header style={S.header}>
+            <div style={S.logo} onClick={() => navigate("home")}>— アイテム —</div>
+            <div style={S.navLinks}>
+              <span style={S.navLink()} onClick={() => navigate("works")}>作品一覧</span>
+              {isAdmin && <span style={S.adminBadge}>管理者</span>}
+            </div>
+          </header>
+          <div style={S.page}>
+            <div style={S.fade}>
+              <button style={S.backBtn} onClick={() => navigate("works")}>← 作品一覧へ</button>
+              {/* Admin edit panel */}
+              {isAdmin && (
+                <div style={{ ...S.adminPanel, marginBottom: 28 }}>
+                  <div style={S.adminPanelTitle}>▲ 管理者 — 作品編集</div>
+                  {editForm ? (
+                    <div>
+                      <div style={{ marginBottom: 8 }}><label style={S.label}>タイトル</label><input style={S.input} value={editForm.title} onChange={e => setEditForm({ ...editForm, title: e.target.value })} /></div>
+                      <div style={{ marginBottom: 8 }}><label style={S.label}>ジャンル</label><input style={S.input} value={editForm.genre} onChange={e => setEditForm({ ...editForm, genre: e.target.value })} /></div>
+                      <div style={{ marginBottom: 8 }}><label style={S.label}>ステータス</label>
+                        <select style={S.select} value={editForm.status} onChange={e => setEditForm({ ...editForm, status: e.target.value })}>
+                          <option>連載中</option><option>完結</option><option>休載中</option>
+                        </select>
+                      </div>
+                      <div style={{ marginBottom: 12 }}><label style={S.label}>あらすじ</label><textarea style={{ ...S.textarea, minHeight: 70 }} value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })} /></div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button style={S.btn} onClick={saveEdit}>保存</button>
+                        <button style={S.btnDanger} onClick={() => setEditForm(null)}>キャンセル</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button style={S.btn} onClick={() => setEditForm({ id: selected.id, title: selected.title, genre: selected.genre, status: selected.status, description: selected.description })}>作品情報を編集</button>
+                  )}
+                </div>
+              )}
+              <div style={{ fontSize: 36, marginBottom: 12 }}>{selected.cover}</div>
+              <div style={{ fontSize: 10, letterSpacing: 4, color: "rgba(200,168,240,.4)", marginBottom: 8, textTransform: "uppercase" }}>{selected.genre}</div>
+              <h1 style={{ fontSize: 30, color: "#e8d8ff", marginBottom: 10, letterSpacing: 3, fontStyle: "italic" }}>{selected.title}</h1>
+              <div style={{ marginBottom: 16 }}><span style={S.cardStatus(selected.status)}>{selected.status}</span></div>
+              <p style={{ fontSize: 14, color: "rgba(212,200,232,.6)", lineHeight: 1.9, maxWidth: 560, marginBottom: 32 }}>{selected.description}</p>
+              <div style={S.divider} />
+              <div style={{ fontSize: 10, letterSpacing: 4, color: "rgba(200,168,240,.35)", marginBottom: 20, textTransform: "uppercase" }}>目次</div>
+              {selected.chapters.length === 0 && <div style={{ fontSize: 13, color: "rgba(200,168,240,.25)" }}>章がまだありません。</div>}
+              {selected.chapters.map(ch => (
+                <div key={ch.id} style={S.chItem}
+                  onMouseEnter={e => e.currentTarget.querySelector(".ch-t").style.color = "#c8a8f0"}
+                  onMouseLeave={e => e.currentTarget.querySelector(".ch-t").style.color = "rgba(212,200,232,.8)"}>
+                  <span className="ch-t" style={S.chTitle} onClick={() => openChapter(ch)}>{ch.title}</span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <span style={{ fontSize: 11, color: "rgba(200,168,240,.3)" }}>💬 {ch.comments.length}</span>
+                    {isAdmin && <button style={S.btnDanger} onClick={() => deleteChapter(ch.id)}>削除</button>}
+                  </div>
+                </div>
+              ))}
+              {/* Admin: add chapter */}
+              {isAdmin && (
+                <div style={{ ...S.adminPanel, marginTop: 24 }}>
+                  <div style={S.adminPanelTitle}>＋ 章を追加</div>
+                  {newChapterForm ? (
+                    <div>
+                      <div style={{ marginBottom: 8 }}><label style={S.label}>章タイトル</label><input style={S.input} value={newChapterForm.title} onChange={e => setNewChapterForm({ ...newChapterForm, title: e.target.value })} placeholder="例：第三章　…" /></div>
+                      <div style={{ marginBottom: 12 }}><label style={S.label}>本文</label><textarea style={{ ...S.textarea, minHeight: 160 }} value={newChapterForm.content} onChange={e => setNewChapterForm({ ...newChapterForm, content: e.target.value })} placeholder="本文を入力..." /></div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button style={S.btn} onClick={addChapter}>追加</button>
+                        <button style={S.btnDanger} onClick={() => setNewChapterForm(null)}>キャンセル</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button style={S.btn} onClick={() => setNewChapterForm({ title: "", content: "" })}>新しい章を書く</button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── WORKS VIEW ──
+  if (view === "works") {
+    return (
+      <div style={S.root}>
+        <Particles />
+        <div style={S.overlay}>
+          <header style={S.header}>
+            <div style={S.logo} onClick={() => navigate("home")}>— アイテム —</div>
+            <div style={S.navLinks}>
+              <span style={S.navLink()} onClick={() => navigate("home")}>ホーム</span>
+              <span style={S.navLink(true)}>作品一覧</span>
+              <span style={S.navLink()} onClick={() => navigate("profile")}>プロフィール</span>
+              {isAdmin ? <span style={S.adminBadge} onClick={() => navigate("admin")} title="管理画面">管理者</span> : <span style={S.navLink()} onClick={() => navigate("login")}>管理</span>}
+            </div>
+          </header>
+          <div style={S.page}>
+            <div style={S.fade}>
+              <p style={S.sectionLabel}>Works</p>
+              <h2 style={S.sectionTitle}>作品一覧</h2>
+              {isAdmin && <div style={{ marginBottom: 20 }}><button style={S.btn} onClick={addNovel}>＋ 新作品を追加</button></div>}
+              <div style={S.grid}>
+                {novels.map(n => (
+                  <div key={n.id} style={S.card} onClick={() => openNovel(n)}
+                    onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(140,100,220,.4)"; e.currentTarget.style.background = "rgba(140,100,220,.06)"; }}
+                    onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(140,100,220,.15)"; e.currentTarget.style.background = "rgba(255,255,255,.03)"; }}>
+                    <div style={S.cardEmoji}>{n.cover}</div>
+                    <div style={S.cardGenre}>{n.genre}</div>
+                    <div style={S.cardTitle}>{n.title}</div>
+                    <div style={S.cardDesc}>{n.description}</div>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={S.cardStatus(n.status)}>{n.status}</span>
+                      <span style={{ fontSize: 11, color: "rgba(200,168,240,.3)" }}>{n.chapters.length}章</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── PROFILE VIEW ──
+  if (view === "profile") {
+    return (
+      <div style={S.root}>
+        <Particles />
+        <div style={S.overlay}>
+          <header style={S.header}>
+            <div style={S.logo} onClick={() => navigate("home")}>— アイテム —</div>
+            <div style={S.navLinks}>
+              <span style={S.navLink()} onClick={() => navigate("home")}>ホーム</span>
+              <span style={S.navLink()} onClick={() => navigate("works")}>作品一覧</span>
+              <span style={S.navLink(true)}>プロフィール</span>
+            </div>
+          </header>
+          <div style={{ ...S.page, maxWidth: 640 }}>
+            <div style={S.fade}>
+              <div style={{ textAlign: "center", paddingTop: 40 }}>
+                <div style={{ fontSize: 56, marginBottom: 20 }}>🌑</div>
+                <p style={{ fontSize: 10, letterSpacing: 6, color: "rgba(200,168,240,.35)", textTransform: "uppercase", marginBottom: 10 }}>Author</p>
+                <h1 style={{ fontSize: 32, color: "#e8d8ff", letterSpacing: 4, fontStyle: "italic", marginBottom: 24 }}>{PROFILE.penName}</h1>
+                <div style={S.divider} />
+                <p style={{ fontSize: 15, color: "rgba(212,200,232,.65)", lineHeight: 2.1, marginBottom: 32 }}>{PROFILE.bio}</p>
+                <div style={{ display: "flex", justifyContent: "center", gap: 40 }}>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ fontSize: 24, color: "#c8a8f0", marginBottom: 4 }}>{PROFILE.since}</div>
+                    <div style={{ fontSize: 10, letterSpacing: 3, color: "rgba(200,168,240,.35)", textTransform: "uppercase" }}>活動開始</div>
+                  </div>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ fontSize: 24, color: "#c8a8f0", marginBottom: 4 }}>{novels.length}</div>
+                    <div style={{ fontSize: 10, letterSpacing: 3, color: "rgba(200,168,240,.35)", textTransform: "uppercase" }}>作品数</div>
+                  </div>
+                  <div style={{ textAlign: "center" }}>
+                    <div style={{ fontSize: 24, color: "#c8a8f0", marginBottom: 4 }}>{novels.reduce((a, n) => a + n.chapters.length, 0)}</div>
+                    <div style={{ fontSize: 10, letterSpacing: 3, color: "rgba(200,168,240,.35)", textTransform: "uppercase" }}>総章数</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── LOGIN VIEW ──
+  if (view === "login") {
+    return (
+      <div style={S.root}>
+        <Particles />
+        <div style={S.overlay}>
+          <header style={S.header}>
+            <div style={S.logo} onClick={() => navigate("home")}>— アイテム —</div>
+            <div style={S.navLinks}><span style={S.navLink()} onClick={() => navigate("home")}>ホーム</span></div>
+          </header>
+          <div style={{ ...S.page, maxWidth: 400, textAlign: "center" }}>
+            <div style={S.fade}>
+              <div style={{ paddingTop: 60 }}>
+                <p style={{ fontSize: 10, letterSpacing: 6, color: "rgba(200,168,240,.35)", textTransform: "uppercase", marginBottom: 12 }}>Admin</p>
+                <h2 style={{ fontSize: 24, color: "#e8d8ff", letterSpacing: 3, marginBottom: 32, fontStyle: "italic" }}>管理者ログイン</h2>
+                <input style={{ ...S.input, marginBottom: 12, textAlign: "center", letterSpacing: 4 }} type="password" placeholder="パスワード" value={pwInput} onChange={e => setPwInput(e.target.value)} onKeyDown={e => e.key === "Enter" && login()} />
+                {pwError && <div style={{ fontSize: 12, color: "#f09090", marginBottom: 12 }}>パスワードが違います</div>}
+                <button style={{ ...S.btn, width: "100%", letterSpacing: 4 }} onClick={login}>ログイン</button>
+                <div style={{ marginTop: 24, fontSize: 11, color: "rgba(200,168,240,.25)" }}>ヒント: novel2026</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── ADMIN DASHBOARD ──
+  if (view === "admin" && isAdmin) {
+    return (
+      <div style={S.root}>
+        <Particles />
+        <div style={S.overlay}>
+          <header style={S.header}>
+            <div style={S.logo} onClick={() => navigate("home")}>— アイテム —</div>
+            <div style={S.navLinks}>
+              <span style={S.navLink()} onClick={() => navigate("works")}>作品一覧</span>
+              <span style={S.adminBadge}>管理者</span>
+              <span style={{ ...S.navLink(), color: "rgba(240,144,144,.5)", fontSize: 12 }} onClick={() => { setIsAdmin(false); navigate("home"); }}>ログアウト</span>
+            </div>
+          </header>
+          <div style={S.page}>
+            <div style={S.fade}>
+              <p style={S.sectionLabel}>Dashboard</p>
+              <h2 style={S.sectionTitle}>管理者ダッシュボード</h2>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16, marginBottom: 40 }}>
+                {[{ label: "作品数", v: novels.length }, { label: "総章数", v: novels.reduce((a, n) => a + n.chapters.length, 0) }, { label: "総コメント", v: novels.reduce((a, n) => a + n.chapters.reduce((b, c) => b + c.comments.length, 0), 0) }].map(s => (
+                  <div key={s.label} style={{ ...S.adminPanel, textAlign: "center" }}>
+                    <div style={{ fontSize: 32, color: "#c8a8f0", marginBottom: 4 }}>{s.v}</div>
+                    <div style={{ fontSize: 10, letterSpacing: 3, color: "rgba(200,168,240,.4)", textTransform: "uppercase" }}>{s.label}</div>
+                  </div>
+                ))}
+              </div>
+              <p style={{ fontSize: 10, letterSpacing: 4, color: "rgba(200,168,240,.35)", textTransform: "uppercase", marginBottom: 16 }}>作品管理</p>
+              <button style={{ ...S.btn, marginBottom: 20 }} onClick={addNovel}>＋ 新しい作品を追加</button>
+              {novels.map(n => (
+                <div key={n.id} style={{ ...S.adminPanel, cursor: "pointer", marginBottom: 12 }} onClick={() => openNovel(n)}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div>
+                      <span style={{ fontSize: 20, marginRight: 12 }}>{n.cover}</span>
+                      <span style={{ fontSize: 16, color: "#e8d8ff" }}>{n.title}</span>
+                      <span style={{ fontSize: 12, color: "rgba(200,168,240,.4)", marginLeft: 12 }}>{n.chapters.length}章</span>
+                    </div>
+                    <span style={S.cardStatus(n.status)}>{n.status}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── HOME ──
+  return (
+    <div style={S.root}>
+      <Particles />
+      <div style={S.overlay}>
+        <header style={S.header}>
+          <div style={S.logo}>— アイテム —</div>
+          <div style={S.navLinks}>
+            <span style={S.navLink(true)}>ホーム</span>
+            <span style={S.navLink()} onClick={() => navigate("works")}>作品一覧</span>
+            <span style={S.navLink()} onClick={() => navigate("profile")}>プロフィール</span>
+            {isAdmin ? <span style={S.adminBadge} onClick={() => navigate("admin")}>管理者</span> : <span style={S.navLink()} onClick={() => navigate("login")}>管理</span>}
+          </div>
+        </header>
+        <div style={S.page}>
+          <div style={S.fade}>
+            <div style={S.hero}>
+              <p style={S.heroEn}>Novel Official Site</p>
+              <h1 style={S.heroTitle}>アイテム</h1>
+              <div style={S.heroDivider} />
+              <p style={S.heroBio}>{PROFILE.bio}</p>
+              <button style={S.heroBtn} onClick={() => navigate("works")}
+                onMouseEnter={e => { e.target.style.background = "rgba(140,100,220,.2)"; e.target.style.borderColor = "rgba(140,100,220,.8)"; }}
+                onMouseLeave={e => { e.target.style.background = "transparent"; e.target.style.borderColor = "rgba(140,100,220,.5)"; }}>
+                作品を読む
+              </button>
+            </div>
+            <div style={S.divider} />
+            <p style={S.sectionLabel}>Latest Works</p>
+            <h2 style={{ ...S.sectionTitle, fontSize: 20 }}>最新作品</h2>
+            <div style={S.grid}>
+              {novels.slice(0, 3).map(n => (
+                <div key={n.id} style={S.card} onClick={() => openNovel(n)}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(140,100,220,.4)"; e.currentTarget.style.background = "rgba(140,100,220,.06)"; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(140,100,220,.15)"; e.currentTarget.style.background = "rgba(255,255,255,.03)"; }}>
+                  <div style={S.cardEmoji}>{n.cover}</div>
+                  <div style={S.cardGenre}>{n.genre}</div>
+                  <div style={S.cardTitle}>{n.title}</div>
+                  <div style={S.cardDesc}>{n.description}</div>
+                  <span style={S.cardStatus(n.status)}>{n.status}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
